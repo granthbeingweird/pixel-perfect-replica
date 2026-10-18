@@ -79,21 +79,19 @@
   h1, h2, h3 { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.01em; }
 }
 
-@layer components {
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
-  }
-  .btn-primary { @apply btn bg-primary text-primary-foreground hover:bg-primary-hover; }
-  .btn-outline { @apply btn border border-border bg-card text-foreground hover:bg-secondary; }
-  .btn-ghost { @apply btn text-muted-foreground hover:bg-secondary hover:text-foreground; }
-  .btn-icon { @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40; }
-  .btn-icon-active { @apply bg-accent text-foreground; }
-  .btn-danger { @apply btn bg-destructive text-destructive-foreground hover:opacity-90; }
-  .surface { @apply rounded-lg border border-border bg-card; box-shadow: var(--shadow-soft); }
-  .field { @apply w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/40; }
-  .label { @apply text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground; }
-  .wordmark { font-family: var(--font-serif); @apply text-xl tracking-tight text-foreground; }
+@utility btn {
+@apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2;
 }
+@utility btn-primary { @apply btn bg-primary text-primary-foreground hover:bg-primary-hover; }
+@utility btn-outline { @apply btn border border-border bg-card text-foreground hover:bg-secondary; }
+@utility btn-ghost { @apply btn text-muted-foreground hover:bg-secondary hover:text-foreground; }
+@utility btn-icon { @apply inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40; }
+@utility btn-icon-active { @apply bg-accent text-foreground; }
+@utility btn-danger { @apply btn bg-destructive text-destructive-foreground hover:opacity-90; }
+@utility surface { @apply rounded-lg border border-border bg-card; box-shadow: var(--shadow-soft); }
+@utility field { @apply w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/40; }
+@utility label { @apply text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground; }
+@utility wordmark { font-family: var(--font-serif); @apply text-xl tracking-tight text-foreground; }
 
 .piece-wrap { filter: var(--shadow-piece); transition: filter 150ms ease; }
 .piece-wrap.is-lifted { filter: var(--shadow-lift); }
