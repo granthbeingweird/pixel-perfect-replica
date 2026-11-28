@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
-interface Msg { id: string; user_id: string; nickname: string; body: string; created_at: string; status?: "sending" | "failed" }
+interface Msg { id: string; user_id: string; nickname: string; body: string; created_at: string; status?: "sending" | "failed" | undefined }
 
 export function ChatPanel({ roomId, meId, nickname }: { roomId: string; meId: string; nickname: string }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);

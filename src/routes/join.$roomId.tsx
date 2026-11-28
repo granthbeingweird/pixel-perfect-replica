@@ -44,7 +44,7 @@ function JoinPage() {
         const { data, error } = await supabase.rpc("check_invite", { _room: roomId, _token: t ?? "" });
         if (error) throw error;
         const r = data as { ok: boolean; reason?: string; member?: boolean; host?: string };
-        if (!r.ok) { setReason(REASONS[r.reason ?? "invalid"]); setState("error"); return; }
+        if (!r.ok) { setReason(REASONS[r.reason ?? "invalid"] ?? "This invitation is invalid."); setState("error"); return; }
         if (t) saveInvite(roomId, t);
         if (r.member) { navigate({ to: "/room/$roomId", params: { roomId }, replace: true }); return; }
         setHost(r.host ?? "Your partner");

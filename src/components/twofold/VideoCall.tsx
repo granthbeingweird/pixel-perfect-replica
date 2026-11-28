@@ -1,145 +1,74 @@
 import { useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
-import type { RoomBus } from "@/lib/room-bus";
+import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
+import { Button } from "@/components/ui/button";
+import { getCallAccess } from "@/lib/call.functions";
 
-const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
-
-type Status = "idle" | "starting" | "waiting" | "connecting" | "live" | "error";
-
-/** Peer-to-peer call for exactly two people, signalled over the private room channel. */
-export function VideoCall({ bus, meId, partnerName, partnerOnline }: { bus: RoomBus; meId: string; partnerName?: string; partnerOnline: boolean }) {
-  const [status, setStatus] = useState<Status>("idle");
+export function VideoCall({ roomId, partnerName }: { roomId: string; partnerName?: string | undefined }) {
+  const access = useServerFn(getCallAccess);
+  const active = useRef<Room | null>(null);
+  const local = useRef<HTMLVideoElement>(null);
+  const remote = useRef<HTMLVideoElement>(null);
+  const audio = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState("idle");
   const [err, setErr] = useState("");
   const [mic, setMic] = useState(true);
-  const [cam, setCam] = useState(true);
-  const [remoteHasVideo, setRemoteHasVideo] = useState(false);
-  const localRef = useRef<HTMLVideoElement>(null);
-  const remoteRef = useRef<HTMLVideoElement>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const pc = useRef<RTCPeerConnection | null>(null);
-  const inCall = useRef(false);
+  const [cam, setCam] = useState(false);
 
-  const makePc = () => {
-    pc.current?.close();
-    const p = new RTCPeerConnection({ iceServers: ICE });
-    stream.current?.getTracks().forEach((t) => p.addTrack(t, stream.current!));
-    p.onicecandidate = (e) => e.candidate && bus.send("rtc", { from: meId, kind: "ice", candidate: e.candidate.toJSON() });
-    p.ontrack = (e) => {
-      if (remoteRef.current) remoteRef.current.srcObject = e.streams[0];
-      setRemoteHasVideo(e.streams[0].getVideoTracks().length > 0);
-    };
-    p.onconnectionstatechange = () => {
-      if (p.connectionState === "connected") setStatus("live");
-      if (p.connectionState === "failed") { setStatus("error"); setErr("The call connection dropped. Try again."); }
-      if (p.connectionState === "disconnected") setStatus("connecting");
-    };
-    pc.current = p;
-    return p;
-  };
+  useEffect(() => () => { void active.current?.disconnect(); }, []);
 
-  const offer = async () => {
-    const p = makePc();
-    setStatus("connecting");
-    await p.setLocalDescription(await p.createOffer());
-    bus.send("rtc", { from: meId, kind: "offer", sdp: p.localDescription });
-  };
-
-  useEffect(() => {
-    const off = bus.on("rtc", async (m) => {
-      if (m.from === meId) return;
-      if (m.kind === "leave") {
-        pc.current?.close(); pc.current = null;
-        if (remoteRef.current) remoteRef.current.srcObject = null;
-        if (inCall.current) setStatus("waiting");
-        return;
-      }
-      if (!inCall.current) return;
-      try {
-        if (m.kind === "hello") {
-          if (meId < m.from) await offer();
-          else bus.send("rtc", { from: meId, kind: "hello-ack" });
-        } else if (m.kind === "hello-ack") {
-          if (meId < m.from) await offer();
-        } else if (m.kind === "offer") {
-          const p = makePc();
-          setStatus("connecting");
-          await p.setRemoteDescription(m.sdp);
-          await p.setLocalDescription(await p.createAnswer());
-          bus.send("rtc", { from: meId, kind: "answer", sdp: p.localDescription });
-        } else if (m.kind === "answer") {
-          await pc.current?.setRemoteDescription(m.sdp);
-        } else if (m.kind === "ice") {
-          await pc.current?.addIceCandidate(m.candidate).catch(() => {});
-        }
-      } catch {
-        setStatus("error"); setErr("Couldn't connect the call.");
-      }
-    });
-    return off;
-  }, [bus, meId]);
-
-  const join = async (withVideo: boolean) => {
-    setErr(""); setStatus("starting");
+  const join = async (video: boolean) => {
+    setErr(""); setStatus("connecting");
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo ? { width: 640, height: 480 } : false });
+      const result = await access({ data: { roomId } });
+      if (!result.ok) throw new Error(result.error);
+      const room = new Room({ adaptiveStream: true, dynacast: true });
+      active.current = room;
+      room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+        if (track.kind === Track.Kind.Video && remote.current) track.attach(remote.current);
+        if (track.kind === Track.Kind.Audio && audio.current) audio.current.appendChild(track.attach());
+      });
+      room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach());
+      room.on(RoomEvent.Reconnecting, () => setStatus("reconnecting"));
+      room.on(RoomEvent.Reconnected, () => setStatus("live"));
+      room.on(RoomEvent.Disconnected, () => setStatus("idle"));
+      await room.connect(result.url, result.token);
+      await room.localParticipant.setMicrophoneEnabled(true);
+      await room.localParticipant.setCameraEnabled(video);
+      const camera = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+      if (camera && local.current) camera.attach(local.current);
+      setMic(true); setCam(video); setStatus("live");
     } catch (e) {
-      const name = (e as DOMException).name;
-      setStatus("error");
-      setErr(name === "NotAllowedError" ? "Camera or microphone access was blocked. Allow it in your browser settings." : name === "NotFoundError" ? "No camera or microphone found." : "Couldn't start your camera or microphone.");
-      return;
+      await active.current?.disconnect(); active.current = null;
+      setStatus("idle");
+      setErr(e instanceof Error ? e.message : "Couldn’t connect the call. Check camera and microphone permissions.");
     }
-    setCam(withVideo); setMic(true);
-    if (localRef.current) localRef.current.srcObject = stream.current;
-    inCall.current = true;
-    setStatus("waiting");
-    bus.send("rtc", { from: meId, kind: "hello" });
   };
 
-  const leave = () => {
-    inCall.current = false;
-    bus.send("rtc", { from: meId, kind: "leave" });
-    pc.current?.close(); pc.current = null;
-    stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null;
-    setStatus("idle");
-  };
-  useEffect(() => () => { if (inCall.current) leave(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const toggleMic = () => { stream.current?.getAudioTracks().forEach((t) => (t.enabled = !mic)); setMic(!mic); };
-  const toggleCam = () => {
-    const vt = stream.current?.getVideoTracks();
-    if (!vt?.length) return;
-    vt.forEach((t) => (t.enabled = !cam)); setCam(!cam);
-  };
-
-  if (status === "idle" || (status === "error" && !inCall.current)) {
-    return (
-      <div className="border-b border-border p-4">
-        <p className="label">Call</p>
-        <div className="mt-3 flex gap-2">
-          <button className="btn-outline flex-1" onClick={() => join(true)}><Video className="h-4 w-4" /> Video</button>
-          <button className="btn-outline flex-1" onClick={() => join(false)}><Phone className="h-4 w-4" /> Audio</button>
-        </div>
-        {err && <p className="mt-2 text-xs text-destructive">{err}</p>}
-      </div>
-    );
-  }
-
-  const label = { starting: "Starting…", waiting: partnerOnline ? `Waiting for ${partnerName ?? "partner"} to join the call` : "Waiting for your partner", connecting: "Connecting…", live: "On call", error: err, idle: "" }[status];
-
-  return (
-    <div className="border-b border-border p-3">
-      <div className="relative aspect-video overflow-hidden rounded-md bg-foreground/90">
-        <video ref={remoteRef} autoPlay playsInline className={`h-full w-full object-cover ${remoteHasVideo ? "" : "opacity-0"}`} />
-        {(!remoteHasVideo || status !== "live") && (
-          <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-primary-foreground/80">{status === "live" ? `${partnerName} · audio only` : label}</div>
-        )}
-        <video ref={localRef} autoPlay playsInline muted className={`absolute bottom-2 right-2 w-1/4 rounded border border-card/40 object-cover ${cam ? "" : "hidden"}`} />
-      </div>
-      <div className="mt-2 flex items-center justify-center gap-1">
-        <button className={`btn-icon ${!mic ? "btn-icon-active" : ""}`} aria-label={mic ? "Mute" : "Unmute"} onClick={toggleMic}>{mic ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}</button>
-        <button className={`btn-icon ${!cam ? "btn-icon-active" : ""}`} aria-label={cam ? "Turn camera off" : "Turn camera on"} onClick={toggleCam} disabled={!stream.current?.getVideoTracks().length}>{cam ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}</button>
-        <button className="btn-icon text-destructive" aria-label="End call" onClick={leave}><PhoneOff className="h-4 w-4" /></button>
-      </div>
+  return <section className="border-b border-border p-4">
+    <p className="label">A little closer</p>
+    <div className={status === "idle" ? "hidden" : "relative mt-3 aspect-video overflow-hidden rounded-md bg-foreground"}>
+      <video ref={remote} autoPlay playsInline className="h-full w-full object-cover" />
+      <video ref={local} autoPlay playsInline muted className="absolute bottom-2 right-2 w-1/3 rounded-md" />
+      <div ref={audio} />
     </div>
-  );
+    {status === "idle" ? <div className="mt-3 flex gap-2">
+      <Button variant="outline" className="flex-1" onClick={() => join(true)}><Video />Video</Button>
+      <Button variant="outline" className="flex-1" onClick={() => join(false)}><Phone />Audio</Button>
+    </div> : <div>
+      <p className="mt-2 text-xs text-muted-foreground">{status === "live" ? `On call · ${partnerName ?? "waiting for partner"}` : "Connecting…"}</p>
+      <div className="mt-2 flex justify-center gap-2">
+        <Button variant="ghost" size="icon" aria-label={mic ? "Mute" : "Unmute"} onClick={async () => { await active.current?.localParticipant.setMicrophoneEnabled(!mic); setMic(!mic); }}>{mic ? <Mic /> : <MicOff />}</Button>
+        <Button variant="ghost" size="icon" aria-label={cam ? "Turn camera off" : "Turn camera on"} onClick={async () => {
+          try { await active.current?.localParticipant.setCameraEnabled(!cam); setCam(!cam);
+            const camera = active.current?.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+            if (camera && local.current) camera.attach(local.current);
+          } catch { setErr("Camera permission was denied."); }
+        }}>{cam ? <Video /> : <VideoOff />}</Button>
+        <Button variant="destructive" size="icon" aria-label="End call" onClick={() => { void active.current?.disconnect(); active.current = null; setStatus("idle"); }}><PhoneOff /></Button>
+      </div>
+    </div>}
+    {err && <p role="alert" className="mt-3 text-xs text-destructive">{err}</p>}
+  </section>;
 }

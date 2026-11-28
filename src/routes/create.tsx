@@ -82,7 +82,8 @@ function CreatePage() {
     } catch (e) { setErr(friendlyError(e)); setProgress(null); } finally { setBusy(false); }
   };
 
-  const link = roomId && getInvite(roomId) ? inviteUrl(roomId, getInvite(roomId)!) : "";
+  const token = roomId ? getInvite(roomId) : null;
+  const link = roomId && token ? inviteUrl(roomId, token) : "";
 
   return (
     <div className="min-h-screen">

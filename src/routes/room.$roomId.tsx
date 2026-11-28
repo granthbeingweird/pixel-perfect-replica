@@ -124,7 +124,7 @@ function RoomPage() {
   const token = typeof window !== "undefined" ? getInvite(roomId) : null;
 
   const copyInvite = async () => {
-    if (!token) return toast("Only the original invitation link can be shared — ask the host.");
+    if (!token) { toast("Only the original invitation link can be shared — ask the host."); return; }
     await navigator.clipboard.writeText(inviteUrl(roomId, token));
     setCopied(true); setTimeout(() => setCopied(false), 1600);
   };
@@ -213,7 +213,7 @@ function RoomPage() {
 
         {panel && bus && meId && me && (
           <aside className="absolute inset-y-0 right-0 z-30 flex w-full max-w-xs flex-col border-l border-border bg-card md:static">
-            <VideoCall bus={bus} meId={meId} partnerName={partner?.nickname} partnerOnline={partnerOnline} />
+            <VideoCall roomId={roomId} partnerName={partner?.nickname} />
             <ChatPanel roomId={roomId} meId={meId} nickname={me.nickname} />
           </aside>
         )}

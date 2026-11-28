@@ -25,7 +25,7 @@ interface Props {
   setPieces: React.Dispatch<React.SetStateAction<PieceState[]>>;
   bus: RoomBus;
   meId: string;
-  partnerName?: string;
+  partnerName?: string | undefined;
   showReference: boolean;
 }
 
@@ -38,7 +38,8 @@ function renderPieceImages(g: Geometry, img: HTMLImageElement, cols: number, row
     const c = document.createElement("canvas");
     c.width = Math.ceil(w * k);
     c.height = Math.ceil(h * k);
-    const ctx = c.getContext("2d")!;
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
     ctx.scale(k, k);
     const path = new Path2D(piecePath(g, i, cols, rows));
     ctx.save();
@@ -49,7 +50,7 @@ function renderPieceImages(g: Geometry, img: HTMLImageElement, cols: number, row
     ctx.drawImage(img, 0, 0, g.boardW, g.boardH);
     ctx.restore();
     ctx.lineWidth = 0.8;
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--piece-seam");
     ctx.stroke(path);
     out.push(c.toDataURL("image/png"));
   }
@@ -57,7 +58,7 @@ function renderPieceImages(g: Geometry, img: HTMLImageElement, cols: number, row
 }
 
 const Piece = memo(function Piece(props: {
-  p: PieceState; g: Geometry; path: string; src?: string; z: number;
+  p: PieceState; g: Geometry; path: string; src?: string | undefined; z: number;
   mine: boolean; partner: boolean; snapping: boolean;
   onDown: (e: React.PointerEvent, idx: number) => void;
 }) {
@@ -140,7 +141,8 @@ export function PuzzleBoard({ sessionId, aspect, seed, cols, rows, image, pieces
   }, [clampView]);
 
   useEffect(() => {
-    const el = vpRef.current!;
+    const el = vpRef.current;
+    if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
@@ -157,7 +159,8 @@ export function PuzzleBoard({ sessionId, aspect, seed, cols, rows, image, pieces
   }, [zoomAt, clampView]);
 
   const toWorld = (cx: number, cy: number) => {
-    const r = vpRef.current!.getBoundingClientRect();
+    const r = vpRef.current?.getBoundingClientRect();
+    if (!r) return { x: 0, y: 0 };
     const v = viewRef.current;
     return { x: (cx - r.left - v.tx) / v.z, y: (cy - r.top - v.ty) / v.z };
   };
@@ -213,7 +216,7 @@ export function PuzzleBoard({ sessionId, aspect, seed, cols, rows, image, pieces
     if (!p || p.locked) return;
     if (p.held_by && p.held_by !== meId) { toast(`${partnerName ?? "Your partner"} is moving that piece.`); return; }
     e.stopPropagation();
-    vpRef.current!.setPointerCapture(e.pointerId);
+    vpRef.current?.setPointerCapture(e.pointerId);
     const w = toWorld(e.clientX, e.clientY);
     drag.current = { idx, ox: w.x - p.x, oy: w.y - p.y, startX: p.x, startY: p.y, pointer: e.pointerId, lastSent: 0, granted: null };
     setZs((z) => ({ ...z, [idx]: ++zCounter.current }));
@@ -252,11 +255,12 @@ export function PuzzleBoard({ sessionId, aspect, seed, cols, rows, image, pieces
 
   const onDown = (e: React.PointerEvent) => {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    vpRef.current!.setPointerCapture(e.pointerId);
+    vpRef.current?.setPointerCapture(e.pointerId);
     if (pointers.current.size === 2) {
       pan.current = null;
       const [a, b] = [...pointers.current.values()];
-      const r = vpRef.current!.getBoundingClientRect();
+      const r = vpRef.current?.getBoundingClientRect();
+      if (!a || !b || !r) return;
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top, tx: view.tx, ty: view.ty };
     } else if (!drag.current) {
       pan.current = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
@@ -283,6 +287,7 @@ export function PuzzleBoard({ sessionId, aspect, seed, cols, rows, image, pieces
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch.current && pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
+      if (!a || !b) return;
       const pc = pinch.current;
       const z = Math.max(0.12, Math.min(4, pc.z * (Math.hypot(a.x - b.x, a.y - b.y) / pc.d)));
       const wx = (pc.cx - pc.tx) / pc.z, wy = (pc.cy - pc.ty) / pc.z;
@@ -312,7 +317,7 @@ export function PuzzleBoard({ sessionId, aspect, seed, cols, rows, image, pieces
         <div className="absolute rounded-sm border border-dashed border-muted-foreground/40 bg-card/60"
           style={{ left: 0, top: 0, width: g.boardW, height: g.boardH }} />
         {pieces.map((p) => (
-          <Piece key={p.idx} p={p} g={g} path={paths[p.idx]} src={srcs[p.idx]} z={zs[p.idx] ?? 2}
+          <Piece key={p.idx} p={p} g={g} path={paths[p.idx] ?? ""} src={srcs[p.idx]} z={zs[p.idx] ?? 2}
             mine={drag.current?.idx === p.idx} partner={!!p.held_by && p.held_by !== meId}
             snapping={snapping.has(p.idx)} onDown={onPieceDown} />
         ))}

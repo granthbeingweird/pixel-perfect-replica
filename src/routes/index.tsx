@@ -27,7 +27,7 @@ function Landing() {
       const u = new URL(link.trim());
       const m = u.pathname.match(/^\/join\/([0-9a-f-]{36})$/);
       const t = u.searchParams.get("t");
-      if (!m || !t) throw new Error();
+      if (!m?.[1] || !t) throw new Error();
       navigate({ to: "/join/$roomId", params: { roomId: m[1] }, search: { t } });
     } catch {
       setErr("That doesn't look like a Twofold invitation link.");

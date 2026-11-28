@@ -8,6 +8,13 @@
       "when": 1792348831130,
       "tag": "0000_twofold_core",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795864943465,
+      "tag": "0001_secure_piece_leases",
+      "breakpoints": true
     }
   ]
 }
