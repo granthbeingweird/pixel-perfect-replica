@@ -51,7 +51,9 @@ export async function prepareImage(file: File): Promise<{ blob: Blob; aspect: nu
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) { bmp.close(); throw new Error("Could not process the image."); }
+  ctx.drawImage(bmp, 0, 0, w, h);
   bmp.close();
   const blob: Blob = await new Promise((res, rej) =>
     canvas.toBlob((b) => (b ? res(b) : rej(new Error("Could not process image"))), "image/jpeg", 0.9),
@@ -63,12 +65,13 @@ export async function prepareImage(file: File): Promise<{ blob: Blob; aspect: nu
 export async function uploadWithProgress(path: string, blob: Blob, onProgress: (p: number) => void) {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/puzzle-images/${path}`;
+  if (!token) throw new Error("Your session expired. Please refresh.");
+  const url = `${import.meta.env['VITE_SUPABASE_URL']}/storage/v1/object/puzzle-images/${path}`;
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.setRequestHeader("apikey", import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+    xhr.setRequestHeader("apikey", import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY']);
     xhr.setRequestHeader("Content-Type", "image/jpeg");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error("Upload failed. Please try again.")));

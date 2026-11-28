@@ -24,7 +24,7 @@ export class RoomBus {
     });
     this.channel.on("presence", { event: "sync" }, () => {
       const state = this.channel.presenceState<PresenceUser>();
-      const users = Object.values(state).map((arr) => arr[0]).filter(Boolean);
+      const users = Object.values(state).flatMap((arr) => arr[0] ? [arr[0]] : []);
       this.presenceHandlers.forEach((h) => h(users));
     });
     this.channel.subscribe(async (status) => {
@@ -35,16 +35,16 @@ export class RoomBus {
 
   on(event: string, h: Handler) {
     if (!this.handlers.has(event)) this.handlers.set(event, new Set());
-    this.handlers.get(event)!.add(h);
-    return () => this.handlers.get(event)?.delete(h);
+    this.handlers.get(event)?.add(h);
+    return () => { this.handlers.get(event)?.delete(h); };
   }
   onStatus(h: (s: string) => void) {
     this.statusHandlers.add(h);
-    return () => this.statusHandlers.delete(h);
+    return () => { this.statusHandlers.delete(h); };
   }
   onPresence(h: (u: PresenceUser[]) => void) {
     this.presenceHandlers.add(h);
-    return () => this.presenceHandlers.delete(h);
+    return () => { this.presenceHandlers.delete(h); };
   }
   send(event: string, payload: unknown) {
     void this.channel.send({ type: "broadcast", event, payload });

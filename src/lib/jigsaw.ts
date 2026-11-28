@@ -87,10 +87,10 @@ export function pieceSides(g: Geometry, idx: number, cols: number, rows: number)
   const r = Math.floor(idx / cols);
   const c = idx % cols;
   return {
-    top: r === 0 ? 0 : -g.hEdges[r - 1][c],
-    right: c === cols - 1 ? 0 : g.vEdges[r][c],
-    bottom: r === rows - 1 ? 0 : g.hEdges[r][c],
-    left: c === 0 ? 0 : -g.vEdges[r][c - 1],
+    top: r === 0 ? 0 : -(g.hEdges[r - 1]?.[c] ?? 0),
+    right: c === cols - 1 ? 0 : (g.vEdges[r]?.[c] ?? 0),
+    bottom: r === rows - 1 ? 0 : (g.hEdges[r]?.[c] ?? 0),
+    left: c === 0 ? 0 : -(g.vEdges[r]?.[c - 1] ?? 0),
   };
 }
 
@@ -156,7 +156,9 @@ export function initialLayout(g: Geometry, seed: number, count = PIECE_COUNT): [
       const chosen = slots.slice(0, count);
       for (let i = chosen.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
-        [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
+        const a = chosen[i];
+        const b = chosen[j];
+        if (a && b) { chosen[i] = b; chosen[j] = a; }
       }
       return chosen.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
     }
