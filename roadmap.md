@@ -1,8 +1,8 @@
 # Twofold
 
-- [ ] Poker system request: confirm whether it belongs in Twofold or a separate project.
-- [ ] Restore a working app and verify room creation, uploads, two-player shared pieces, chat and recovery.
-- [ ] Strengthen private access and authoritative piece leases.
-- [ ] Finish requested responsive presentation and accessibility.
+- [ ] Build poker lobby, room creation/invites, and live table alongside the unchanged jigsaw area.
+- [ ] Add server-authoritative Hold’em rounds, private hole cards, and virtual chip accounting.
+- [ ] Verify multi-player synchronization, private-card access, reconnects, and responsive play.
+- [ ] Restore and verify jigsaw room creation, uploads, shared pieces, chat, and recovery.
 - [ ] Integrate LiveKit calling (requires LiveKit credentials).
-- [ ] Document deployment and remaining limitations; run tests.
+- [ ] Document deployment limits and run relevant tests.
